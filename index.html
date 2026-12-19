@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -10,24 +9,20 @@
 body{margin:0;overflow:hidden;background:#172b20;font-family:Arial,sans-serif}
 canvas{display:block;width:100vw;height:100vh;image-rendering:pixelated}
 #hud{
- position:fixed;top:16px;left:16px;color:white;
- background:#10251ddd;border:2px solid #527b48;
- border-radius:9px;padding:13px 16px;
- font-size:13px;line-height:1.8;pointer-events:none;
- max-width:310px
+ position:fixed;top:14px;left:14px;color:white;
+ background:#10251eee;border:2px solid #527b48;
+ border-radius:9px;padding:12px 15px;
+ font-size:13px;line-height:1.75;pointer-events:none;
+ max-width:300px
 }
+#healthbar{width:190px;height:12px;background:#552d2d;border-radius:8px;overflow:hidden}
+#healthfill{height:100%;width:100%;background:#65d45d;transition:width .2s}
 #controls{
- position:fixed;bottom:14px;left:50%;transform:translateX(-50%);
+ position:fixed;bottom:12px;left:50%;transform:translateX(-50%);
  color:white;background:#10251ddd;padding:9px 13px;
- border-radius:8px;font-size:12px;text-align:center;
+ border-radius:8px;font-size:11px;text-align:center;
  white-space:nowrap;pointer-events:none
 }
-#message{
- position:fixed;inset:0;display:flex;align-items:center;
- justify-content:center;text-align:center;color:white;
- background:#10251d;z-index:5;padding:25px
-}
-#message.hidden{display:none}
 #toast{
  position:fixed;top:18px;left:50%;transform:translateX(-50%);
  background:#183d25;color:white;padding:10px 18px;
@@ -35,10 +30,12 @@ canvas{display:block;width:100vw;height:100vh;image-rendering:pixelated}
  opacity:0;transition:opacity .2s;pointer-events:none
 }
 #toast.show{opacity:1}
-@media(max-width:650px){
- #controls{font-size:10px;white-space:normal;width:94%}
- #hud{font-size:11px}
+#message{
+ position:fixed;inset:0;display:flex;align-items:center;
+ justify-content:center;text-align:center;color:white;
+ background:#10251d;z-index:5;padding:25px
 }
+#message.hidden{display:none}
 </style>
 </head>
 <body>
@@ -48,17 +45,20 @@ canvas{display:block;width:100vw;height:100vh;image-rendering:pixelated}
  THE FIRST SPROUT<br>
  LEVEL 1 — SAPLING
  <hr style="border-color:#527b48">
+ <div>HEALTH</div>
+ <div id="healthbar"><div id="healthfill"></div></div>
+ <div id="healthtext">100 / 100</div>
  <div id="status">Explore the jungle!</div>
- <div id="inventory">🪵 WOOD: 0</div>
- <div id="weapon">⚔ WEAPON: None</div>
+ <hr style="border-color:#527b48">
+ <div id="inventory">🪵 Wood: 0 | 🪨 Stone: 0</div>
+ <div id="weapon">⚔ Weapon: None</div>
  <div style="color:#b8dba9">Press C to craft</div>
 </div>
 
 <div id="controls">
- WASD: Move | SPACE: Jump | LEFT CLICK: Attack |
- RIGHT DRAG: Camera | WHEEL: Zoom | C: Craft | R: Reset camera
+ WASD Move | SPACE Jump | LEFT CLICK Attack |
+ RIGHT DRAG Camera | WHEEL Zoom | C Craft | R Reset camera
 </div>
-
 <div id="toast"></div>
 <div id="message">Loading WILDROOT...</div>
 
@@ -67,42 +67,36 @@ canvas{display:block;width:100vw;height:100vh;image-rendering:pixelated}
 if(!window.THREE){
  document.getElementById("message").innerHTML=
  "Could not load the 3D engine.<br><br>Check your internet connection and reload.";
- throw new Error("Three.js failed to load");
+ throw new Error("Three.js failed");
 }
 
-// =========================
+// ====================
 // GAME SETUP
-// =========================
+// ====================
 
 const scene=new THREE.Scene();
 scene.background=new THREE.Color(0x9acb9a);
-scene.fog=new THREE.Fog(0x9acb9a,22,65);
+scene.fog=new THREE.Fog(0x9acb9a,22,70);
 
 const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,120);
 
 const renderer=new THREE.WebGLRenderer({antialias:false});
 renderer.setPixelRatio(1);
-renderer.setSize(
- Math.max(1,Math.floor(innerWidth*.55)),
- Math.max(1,Math.floor(innerHeight*.55)),false
-);
+renderer.setSize(Math.floor(innerWidth*.55),Math.floor(innerHeight*.55),false);
 renderer.domElement.style.width="100vw";
 renderer.domElement.style.height="100vh";
 document.body.appendChild(renderer.domElement);
 
 scene.add(new THREE.HemisphereLight(0xdfffe1,0x38542d,1.5));
-
 const sunlight=new THREE.DirectionalLight(0xfff1c9,1.2);
 sunlight.position.set(-8,15,7);
 scene.add(sunlight);
 
-// =========================
+// ====================
 // MATERIALS
-// =========================
+// ====================
 
-function mat(color){
- return new THREE.MeshLambertMaterial({color});
-}
+function mat(color){return new THREE.MeshLambertMaterial({color});}
 
 const grassMat=mat(0x4d8b3b);
 const darkGrass=mat(0x326d32);
@@ -115,20 +109,21 @@ const eyeMat=mat(0x17251a);
 const white=mat(0xffffff);
 const rootMat=mat(0x754329);
 const rockMat=mat(0x777d65);
+const stoneMat=mat(0x9baba0);
+const enemyMat=mat(0x668f43);
+const enemyDark=mat(0x345e2d);
 const flowerMat=mat(0xffd75e);
 
 function block(parent,x,y,z,sx,sy,sz,material){
- const mesh=new THREE.Mesh(
-  new THREE.BoxGeometry(sx,sy,sz),material
- );
+ const mesh=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),material);
  mesh.position.set(x,y,z);
  parent.add(mesh);
  return mesh;
 }
 
-// =========================
+// ====================
 // WORLD
-// =========================
+// ====================
 
 const ground=new THREE.Mesh(
  new THREE.PlaneGeometry(150,150),grassMat
@@ -137,51 +132,36 @@ ground.rotation.x=-Math.PI/2;
 ground.position.y=-.12;
 scene.add(ground);
 
-// Decorations
-for(let i=0;i<180;i++){
- const x=(Math.random()-.5)*85;
- const z=(Math.random()-.5)*85;
-
- if(Math.abs(x)<4&&Math.abs(z)<4)continue;
+// Jungle plants
+for(let i=0;i<200;i++){
+ const x=(Math.random()-.5)*90;
+ const z=(Math.random()-.5)*90;
+ if(Math.abs(x)<5&&Math.abs(z)<5)continue;
 
  const plant=new THREE.Group();
- const h=.2+Math.random()*.45;
+ const h=.2+Math.random()*.5;
 
  block(plant,0,h/2,0,.12,h,.12,darkGrass);
  block(plant,.17,h*.65,0,.36,.12,.2,leaf1);
  block(plant,-.15,h*.8,.05,.3,.12,.2,leaf2);
 
- if(Math.random()<.17){
-  block(plant,0,h+.08,0,.13,.13,.13,flowerMat);
- }
+ if(Math.random()<.15)block(plant,0,h+.08,0,.13,.13,.13,flowerMat);
 
  plant.position.set(x,0,z);
  scene.add(plant);
 }
 
-// Rocks
-for(let i=0;i<55;i++){
- const x=(Math.random()-.5)*75;
- const z=(Math.random()-.5)*75;
- if(Math.abs(x)<4&&Math.abs(z)<4)continue;
-
- block(scene,x,.12,z,
-  .3+Math.random()*.5,.2,.3+Math.random()*.5,rockMat);
-}
-
-// =========================
+// ====================
 // TREES
-// =========================
+// ====================
 
 const trees=[];
-const drops=[];
 
 function createTree(x,z){
  const group=new THREE.Group();
  const h=1.8+Math.random()*1.5;
 
  block(group,0,h/2,0,.55,h,.55,woodMat);
-
  block(group,0,h+.65,0,1.25,1.1,1.25,leaf2);
  block(group,-.45,h+.9,.1,.95,.9,.95,leaf1);
  block(group,.4,h+1.05,-.2,.95,.9,.95,leaf3);
@@ -191,25 +171,51 @@ function createTree(x,z){
  scene.add(group);
 
  trees.push({
-  group:group,
-  hp:3,
-  maxHp:3,
-  h:h
+  group,
+  hp:5+Math.floor(Math.random()*4),
+  maxHp:0
  });
+ trees[trees.length-1].maxHp=trees[trees.length-1].hp;
 }
 
-// Create a forest around the starting area
-for(let i=0;i<75;i++){
+for(let i=0;i<65;i++){
  const x=(Math.random()-.5)*65;
  const z=(Math.random()-.5)*65;
-
  if(Math.abs(x)<5&&Math.abs(z)<5)continue;
  createTree(x,z);
 }
 
-// =========================
+// ====================
+// STONE DEPOSITS
+// ====================
+
+const rocks=[];
+
+function createRock(x,z){
+ const group=new THREE.Group();
+
+ block(group,0,.35,0,.85,.7,.75,rockMat);
+ block(group,-.3,.55,.05,.4,.45,.5,stoneMat);
+ block(group,.28,.57,-.08,.42,.5,.4,rockMat);
+ block(group,0,.78,-.1,.3,.22,.3,stoneMat);
+
+ group.position.set(x,0,z);
+ scene.add(group);
+
+ const hp=3+Math.floor(Math.random()*3);
+ rocks.push({group,hp,maxHp:hp});
+}
+
+for(let i=0;i<32;i++){
+ const x=(Math.random()-.5)*60;
+ const z=(Math.random()-.5)*60;
+ if(Math.abs(x)<5&&Math.abs(z)<5)continue;
+ createRock(x,z);
+}
+
+// ====================
 // PLAYER
-// =========================
+// ====================
 
 const player=new THREE.Group();
 scene.add(player);
@@ -223,7 +229,7 @@ block(visual,0,1.08,.285,.48,.68,.035,lightWood);
 block(visual,-.18,.95,.31,.06,.55,.025,rootMat);
 block(visual,.17,1.18,.31,.05,.4,.025,rootMat);
 
-// Leaf crown
+// Leaves
 block(visual,0,2.05,0,1.05,.85,.85,leaf1);
 block(visual,-.38,2.3,.02,.55,.5,.65,leaf2);
 block(visual,.38,2.32,.02,.55,.5,.65,leaf3);
@@ -267,22 +273,22 @@ visual.add(rightLeg);
 block(rightLeg,0,-.2,0,.25,.5,.25,woodMat);
 block(rightLeg,0,-.43,.13,.34,.16,.45,rootMat);
 
-// Weapon visual
+// Weapon
 const weaponGroup=new THREE.Group();
 weaponGroup.position.set(0,-.48,.12);
 rightArm.add(weaponGroup);
 
-function makeWeapon(level){
- while(weaponGroup.children.length){
-  const child=weaponGroup.children[0];
-  weaponGroup.remove(child);
- }
- if(level===0)return;
+let weaponLevel=0;
 
- // Wooden staff
+function makeWeapon(){
+ while(weaponGroup.children.length){
+  weaponGroup.remove(weaponGroup.children[0]);
+ }
+ if(weaponLevel===0)return;
+
  block(weaponGroup,0,-.2,0,.12,.95,.12,lightWood);
 
- if(level===1){
+ if(weaponLevel===1){
   block(weaponGroup,0,.28,0,.34,.3,.34,leaf1);
   block(weaponGroup,-.19,.38,0,.3,.13,.2,leaf3);
   block(weaponGroup,.19,.38,0,.3,.13,.2,leaf2);
@@ -294,147 +300,252 @@ function makeWeapon(level){
  }
 }
 
-// =========================
-// INVENTORY & CRAFTING
-// =========================
+// ====================
+// INVENTORY
+// ====================
 
 let wood=0;
-let crafted=0;
+let stone=0;
 
-const weaponNames=[
- "None",
- "Bramble Wand",
- "Ancient Root Staff"
-];
+const weaponNames=["None","Bramble Wand","Ancient Root Staff"];
 
 function updateInventory(){
  document.getElementById("inventory").textContent=
-  "🪵 WOOD: "+wood;
+  "🪵 Wood: "+wood+" | 🪨 Stone: "+stone;
 
  document.getElementById("weapon").textContent=
-  "⚔ WEAPON: "+weaponNames[crafted];
+  "⚔ Weapon: "+weaponNames[weaponLevel];
+}
 
- makeWeapon(crafted);
+function updateHealth(){
+ document.getElementById("healthfill").style.width=
+  Math.max(0,health)+"%";
+ document.getElementById("healthtext").textContent=
+  Math.ceil(health)+" / 100";
 }
 
 let toastTimer;
-
 function showToast(message){
  const toast=document.getElementById("toast");
  toast.textContent=message;
  toast.classList.add("show");
  clearTimeout(toastTimer);
- toastTimer=setTimeout(()=>toast.classList.remove("show"),1800);
+ toastTimer=setTimeout(()=>toast.classList.remove("show"),1600);
 }
 
+// ====================
+// CRAFTING
+// ====================
+
 function craft(){
- if(crafted===0&&wood>=3){
-  wood-=3;
-  crafted=1;
-  updateInventory();
-  document.getElementById("status").textContent="Bramble Wand crafted!";
-  showToast("🌿 BRAMBLE WAND CRAFTED!");
- }else if(crafted===1&&wood>=6){
-  wood-=6;
-  crafted=2;
-  updateInventory();
-  document.getElementById("status").textContent="Ancient Root Staff crafted!";
-  showToast("✨ ANCIENT ROOT STAFF CRAFTED!");
- }else if(crafted===2){
-  showToast("You already have the best weapon!");
+ if(weaponLevel===0){
+  if(wood>=8&&stone>=3){
+   wood-=8;
+   stone-=3;
+   weaponLevel=1;
+   makeWeapon();
+   showToast("🌿 BRAMBLE WAND CRAFTED!");
+  }else{
+   showToast("Need 8 wood and 3 stone!");
+  }
+ }else if(weaponLevel===1){
+  if(wood>=20&&stone>=10){
+   wood-=20;
+   stone-=10;
+   weaponLevel=2;
+   makeWeapon();
+   showToast("✨ ANCIENT ROOT STAFF CRAFTED!");
+  }else{
+   showToast("Need 20 wood and 10 stone!");
+  }
  }else{
-  showToast("Not enough wood!");
+  showToast("You have the strongest weapon!");
+ }
+
+ updateInventory();
+}
+
+// ====================
+// RESOURCE DROPS
+// ====================
+
+const drops=[];
+
+function createDrop(position,type,amount){
+ const group=new THREE.Group();
+
+ if(type==="wood"){
+  block(group,0,0,0,.48,.25,.25,lightWood);
+  block(group,.12,.12,0,.35,.12,.18,woodMat);
+ }else{
+  block(group,0,.05,0,.4,.35,.4,stoneMat);
+  block(group,.13,.22,-.05,.22,.2,.22,rockMat);
+ }
+
+ group.position.set(position.x,.4,position.z);
+ scene.add(group);
+
+ drops.push({group,type,amount});
+}
+
+// ====================
+// ENEMIES
+// ====================
+
+const enemies=[];
+
+function createEnemy(x,z){
+ const group=new THREE.Group();
+
+ block(group,0,.55,0,.8,.8,.8,enemyMat);
+ block(group,0,.9,0,.55,.3,.6,leaf1);
+
+ // Eyes
+ block(group,-.18,.63,.41,.1,.12,.05,white);
+ block(group,.18,.63,.41,.1,.12,.05,white);
+ block(group,-.18,.63,.45,.05,.08,.025,eyeMat);
+ block(group,.18,.63,.45,.05,.08,.025,eyeMat);
+
+ // Little feet
+ block(group,-.23,.12,.05,.22,.2,.25,enemyDark);
+ block(group,.23,.12,.05,.22,.2,.25,enemyDark);
+
+ group.position.set(x,0,z);
+ scene.add(group);
+
+ enemies.push({
+  group,
+  hp:3,
+  speed:1.2+Math.random()*.5,
+  attackCooldown:0,
+  phase:Math.random()*6,
+  wander:Math.random()*6.28
+ });
+}
+
+for(let i=0;i<9;i++){
+ let x,z;
+ do{
+  x=(Math.random()-.5)*45;
+  z=(Math.random()-.5)*45;
+ }while(Math.abs(x)<9&&Math.abs(z)<9);
+ createEnemy(x,z);
+}
+
+// ====================
+// PLAYER HEALTH
+// ====================
+
+let health=100;
+let damageCooldown=0;
+let respawnTimer=0;
+
+function damagePlayer(amount){
+ if(damageCooldown>0||respawnTimer>0)return;
+
+ health=Math.max(0,health-amount);
+ damageCooldown=1;
+ updateHealth();
+
+ showToast("The jungle creature hit you!");
+
+ if(health<=0){
+  respawnTimer=2;
+  document.getElementById("status").textContent="You were overwhelmed!";
+  showToast("You need to recover...");
  }
 }
 
-// =========================
-// TREE DROPS
-// =========================
-
-function createWoodDrop(position){
- const drop=new THREE.Group();
-
- block(drop,0,0,0,.48,.25,.25,lightWood);
- block(drop,.12,.12,0,.35,.12,.18,woodMat);
-
- drop.position.set(position.x,.4,position.z);
- scene.add(drop);
-
- drops.push(drop);
-}
-
-// =========================
-// ATTACKING
-// =========================
+// ====================
+// ATTACK
+// ====================
 
 let attackTime=0;
 let attackCooldown=0;
 
 function attack(){
- if(attackCooldown>0)return;
+ if(attackCooldown>0||respawnTimer>0)return;
 
  attackTime=.32;
  attackCooldown=.42;
-
- let target=null;
- let nearest=3;
 
  const facing=new THREE.Vector3(
   Math.sin(player.rotation.y),0,
   Math.cos(player.rotation.y)
  );
 
- for(const tree of trees){
+ let target=null;
+ let targetType="";
+ let nearest=3.3;
+
+ function consider(item,type){
   const offset=new THREE.Vector3(
-   tree.group.position.x-player.position.x,
+   item.group.position.x-player.position.x,
    0,
-   tree.group.position.z-player.position.z
+   item.group.position.z-player.position.z
   );
 
   const distance=offset.length();
-  if(distance===0)continue;
+  if(distance===0)return;
 
   const dot=facing.dot(offset.normalize());
 
-  if(distance<nearest&&dot>.15){
+  if(distance<nearest&&dot>.05){
    nearest=distance;
-   target=tree;
+   target=item;
+   targetType=type;
   }
  }
 
- if(target){
-  const damage=crafted===0?1:crafted===1?2:3;
-  target.hp-=damage;
+ // Enemies take priority
+ enemies.forEach(e=>consider(e,"enemy"));
+ if(!target){
+  trees.forEach(t=>consider(t,"tree"));
+ }
+ if(!target){
+  rocks.forEach(r=>consider(r,"rock"));
+ }
 
-  // Small shake when hit
-  target.group.position.x+=.08;
-
-  if(target.hp<=0){
-   const position=target.group.position.clone();
-
-   scene.remove(target.group);
-   trees.splice(trees.indexOf(target),1);
-
-   createWoodDrop(position);
-
-   document.getElementById("status").textContent=
-    "Tree broken! Collect the wood.";
-
-   showToast("🌳 TREE BROKEN! WOOD DROPPED");
-  }else{
-   document.getElementById("status").textContent=
-    "Tree damaged! "+target.hp+" health remaining.";
-
-   showToast("Tree hit! "+target.hp+"/3 HP");
-  }
- }else{
+ if(!target){
   document.getElementById("status").textContent="Attack!";
+  return;
+ }
+
+ const damage=weaponLevel===0?1:weaponLevel===1?2:3;
+ target.hp-=damage;
+
+ if(target.hp>0){
+  showToast(targetType==="enemy"?
+   "Creature hit! "+target.hp+" HP":
+   "Resource hit! "+target.hp+" HP");
+  return;
+ }
+
+ const position=target.group.position.clone();
+ scene.remove(target.group);
+
+ if(targetType==="tree"){
+  trees.splice(trees.indexOf(target),1);
+  const amount=1+Math.floor(Math.random()*3);
+  createDrop(position,"wood",amount);
+  showToast("🌳 TREE BROKEN! Wood dropped");
+ }else if(targetType==="rock"){
+  rocks.splice(rocks.indexOf(target),1);
+  const amount=1+Math.floor(Math.random()*3);
+  createDrop(position,"stone",amount);
+  showToast("🪨 ROCK BROKEN! Stone dropped");
+ }else{
+  enemies.splice(enemies.indexOf(target),1);
+  showToast("Creature defeated!");
+
+  // Small chance of a resource reward
+  if(Math.random()<.5)createDrop(position,"wood",1);
  }
 }
 
-// =========================
+// ====================
 // CAMERA
-// =========================
+// ====================
 
 let cameraYaw=0;
 let cameraPitch=.38;
@@ -458,19 +569,15 @@ renderer.domElement.addEventListener("pointerdown",e=>{
   lastMouseY=e.clientY;
   renderer.domElement.setPointerCapture(e.pointerId);
  }
-
  if(e.button===0)attack();
 });
 
 renderer.domElement.addEventListener("pointermove",e=>{
  if(!dragging)return;
-
  const dx=e.clientX-lastMouseX;
  const dy=e.clientY-lastMouseY;
-
  lastMouseX=e.clientX;
  lastMouseY=e.clientY;
-
  cameraYaw-=dx*.006;
  cameraPitch=Math.max(.12,Math.min(1.15,cameraPitch+dy*.005));
 });
@@ -482,9 +589,9 @@ renderer.domElement.addEventListener("wheel",e=>{
  cameraDistance=Math.max(4,Math.min(12,cameraDistance+e.deltaY*.008));
 },{passive:true});
 
-// =========================
-// CONTROLS
-// =========================
+// ====================
+// INPUT
+// ====================
 
 const keys={};
 
@@ -500,17 +607,14 @@ window.addEventListener("keydown",e=>{
  if(e.code==="KeyR")resetCamera();
 });
 
-window.addEventListener("keyup",e=>{
- keys[e.code]=false;
-});
-
+window.addEventListener("keyup",e=>keys[e.code]=false);
 window.addEventListener("blur",()=>{
  Object.keys(keys).forEach(k=>keys[k]=false);
 });
 
-// =========================
-// MOVEMENT & JUMPING
-// =========================
+// ====================
+// MOVEMENT
+// ====================
 
 const velocity=new THREE.Vector3();
 const direction=new THREE.Vector3();
@@ -523,10 +627,9 @@ let walkTime=0;
 let jumpSquash=0;
 
 function jump(){
- if(!grounded)return;
+ if(!grounded||respawnTimer>0)return;
  grounded=false;
  verticalVelocity=7.3;
- document.getElementById("status").textContent="Jumping!";
 }
 
 function smoothAngle(current,target,amount){
@@ -534,9 +637,9 @@ function smoothAngle(current,target,amount){
  return current+diff*amount;
 }
 
-// =========================
+// ====================
 // CAMERA FOLLOW
-// =========================
+// ====================
 
 const cameraTarget=new THREE.Vector3();
 const desiredCamera=new THREE.Vector3();
@@ -561,9 +664,40 @@ function updateCamera(dt){
  camera.lookAt(cameraTarget);
 }
 
-// =========================
-// MAIN GAME LOOP
-// =========================
+// ====================
+// ENEMY AI
+// ====================
+
+function updateEnemies(dt,elapsed){
+ for(const enemy of enemies){
+  const dx=player.position.x-enemy.group.position.x;
+  const dz=player.position.z-enemy.group.position.z;
+  const distance=Math.sqrt(dx*dx+dz*dz);
+
+  enemy.attackCooldown=Math.max(0,enemy.attackCooldown-dt);
+
+  if(distance<11&&distance>1.15){
+   enemy.group.position.x+=(dx/distance)*enemy.speed*dt;
+   enemy.group.position.z+=(dz/distance)*enemy.speed*dt;
+  }else if(distance>=11){
+   enemy.wander+=dt*.6;
+   enemy.group.position.x+=Math.sin(enemy.wander)*enemy.speed*.25*dt;
+   enemy.group.position.z+=Math.cos(enemy.wander)*enemy.speed*.25*dt;
+  }
+
+  enemy.group.rotation.y=Math.atan2(dx,dz);
+  enemy.group.position.y=Math.abs(Math.sin(elapsed*4+enemy.phase))*.12;
+
+  if(distance<1.35&&enemy.attackCooldown<=0){
+   damagePlayer(12);
+   enemy.attackCooldown=1.25;
+  }
+ }
+}
+
+// ====================
+// MAIN LOOP
+// ====================
 
 const clock=new THREE.Clock();
 let elapsed=0;
@@ -574,7 +708,24 @@ function animate(){
  const dt=Math.min(clock.getDelta(),.05);
  elapsed+=dt;
 
- // Movement relative to camera
+ // Respawn
+ if(respawnTimer>0){
+  respawnTimer-=dt;
+
+  if(respawnTimer<=0){
+   health=100;
+   player.position.set(0,0,0);
+   velocity.set(0,0,0);
+   updateHealth();
+   document.getElementById("status").textContent="Back in the jungle!";
+   showToast("🌱 Recovered!");
+  }
+ }
+
+ damageCooldown=Math.max(0,damageCooldown-dt);
+ attackCooldown=Math.max(0,attackCooldown-dt);
+
+ // Movement
  const forwardInput=
   (keys.KeyW||keys.ArrowUp?1:0)-
   (keys.KeyS||keys.ArrowDown?1:0);
@@ -593,16 +744,17 @@ function animate(){
  if(direction.lengthSq()>0)direction.normalize();
 
  const moving=direction.lengthSq()>.001;
- const maxSpeed=4.3;
  const acceleration=moving?18:13;
 
- const targetVelocity=direction.clone().multiplyScalar(maxSpeed);
+ const targetVelocity=direction.clone().multiplyScalar(4.3);
 
- velocity.x+=(targetVelocity.x-velocity.x)*Math.min(1,acceleration*dt);
- velocity.z+=(targetVelocity.z-velocity.z)*Math.min(1,acceleration*dt);
+ if(respawnTimer<=0){
+  velocity.x+=(targetVelocity.x-velocity.x)*Math.min(1,acceleration*dt);
+  velocity.z+=(targetVelocity.z-velocity.z)*Math.min(1,acceleration*dt);
 
- player.position.x+=velocity.x*dt;
- player.position.z+=velocity.z*dt;
+  player.position.x+=velocity.x*dt;
+  player.position.z+=velocity.z*dt;
+ }
 
  if(moving){
   const targetYaw=Math.atan2(direction.x,direction.z);
@@ -611,7 +763,7 @@ function animate(){
   );
  }
 
- // Jump physics
+ // Jump
  if(!grounded){
   verticalVelocity-=18*dt;
   player.position.y+=verticalVelocity*dt;
@@ -621,16 +773,12 @@ function animate(){
    verticalVelocity=0;
    grounded=true;
    jumpSquash=.16;
-   document.getElementById("status").textContent="Landed!";
   }
  }
 
  // Walking animation
- if(moving&&grounded){
-  walkTime+=dt*11;
- }else{
-  walkTime+=dt*3;
- }
+ if(moving&&grounded)walkTime+=dt*11;
+ else walkTime+=dt*3;
 
  const swing=grounded&&moving?Math.sin(walkTime)*.55:0;
 
@@ -640,60 +788,61 @@ function animate(){
  rightArm.rotation.x=swing*.8;
 
  // Attack animation
- attackCooldown=Math.max(0,attackCooldown-dt);
-
  if(attackTime>0){
   attackTime-=dt;
   const progress=1-attackTime/.32;
   rightArm.rotation.x=-1.8*Math.sin(progress*Math.PI);
   rightArm.rotation.z=-.35*Math.sin(progress*Math.PI);
+ }else{
+  rightArm.rotation.z=0;
  }
 
- // Jump landing squash
  jumpSquash=Math.max(0,jumpSquash-dt);
-
  visual.position.y=grounded?
   Math.sin(walkTime*2)*.025-jumpSquash*.6:0;
 
  const squash=1-jumpSquash;
  visual.scale.set(
-  1+.12*(1-squash),
-  squash,
-  1+.12*(1-squash)
+  1+.12*(1-squash),squash,1+.12*(1-squash)
  );
 
  visual.rotation.z=Math.sin(elapsed*2.2)*.025;
 
- // Collect wood
+ // Collect resources
  for(let i=drops.length-1;i>=0;i--){
   const drop=drops[i];
 
-  drop.rotation.y+=dt*1.5;
-  drop.position.y=.4+Math.sin(elapsed*3+i)*.08;
+  drop.group.rotation.y+=dt*1.5;
+  drop.group.position.y=.4+Math.sin(elapsed*3+i)*.08;
 
-  const dx=drop.position.x-player.position.x;
-  const dz=drop.position.z-player.position.z;
+  const dx=drop.group.position.x-player.position.x;
+  const dz=drop.group.position.z-player.position.z;
   const distance=Math.sqrt(dx*dx+dz*dz);
 
   if(distance<1.5){
-   wood+=3;
-   scene.remove(drop);
-   drops.splice(i,1);
+   if(drop.type==="wood")wood+=drop.amount;
+   else stone+=drop.amount;
 
+   scene.remove(drop.group);
+   drops.splice(i,1);
    updateInventory();
 
-   document.getElementById("status").textContent="Wood collected!";
-   showToast("🪵 +3 WOOD");
+   showToast(drop.type==="wood"?
+    "🪵 +"+drop.amount+" WOOD":
+    "🪨 +"+drop.amount+" STONE");
   }
  }
+
+ // Enemies
+ if(respawnTimer<=0)updateEnemies(dt,elapsed);
 
  updateCamera(dt);
  renderer.render(scene,camera);
 }
 
-// =========================
+// ====================
 // RESIZE
-// =========================
+// ====================
 
 window.addEventListener("resize",()=>{
  camera.aspect=innerWidth/innerHeight;
@@ -706,8 +855,10 @@ window.addEventListener("resize",()=>{
 });
 
 updateInventory();
+updateHealth();
 
 document.getElementById("message").classList.add("hidden");
+document.getElementById("status").textContent="Explore the jungle!";
 
 animate();
 </script>
