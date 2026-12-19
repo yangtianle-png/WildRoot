@@ -63,7 +63,9 @@ function start(){
  raf=requestAnimationFrame(loop);
 }
 
-document.getElementById("start").onclick=start;
+document.getElementById("start").addEventListener("click", function() {
+    start();
+});
 
 function update(){
  stats.textContent=`FLOOR ${floor} | HP ${Math.max(0,Math.ceil(player.hp))} | XP ${xp}`;
