@@ -1,39 +1,65 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>WILDROOT 3D</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WILDROOT</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;overflow:hidden;background:#172b20;font-family:Arial,sans-serif}
 canvas{display:block;width:100vw;height:100vh;image-rendering:pixelated}
-#hud{position:fixed;top:18px;left:18px;color:white;background:#10251ddd;
-padding:13px 17px;border:2px solid #527b48;border-radius:9px;
-font-size:14px;line-height:1.7;pointer-events:none}
-#controls{position:fixed;bottom:15px;left:50%;transform:translateX(-50%);
-color:white;background:#10251dcc;padding:9px 15px;border-radius:8px;
-font-size:12px;text-align:center;white-space:nowrap;pointer-events:none}
-#message{position:fixed;inset:0;display:flex;align-items:center;
-justify-content:center;color:white;text-align:center;background:#10251d;
-z-index:5;padding:25px}
+#hud{
+ position:fixed;top:16px;left:16px;color:white;
+ background:#10251ddd;border:2px solid #527b48;
+ border-radius:9px;padding:13px 16px;
+ font-size:13px;line-height:1.8;pointer-events:none;
+ max-width:310px
+}
+#controls{
+ position:fixed;bottom:14px;left:50%;transform:translateX(-50%);
+ color:white;background:#10251ddd;padding:9px 13px;
+ border-radius:8px;font-size:12px;text-align:center;
+ white-space:nowrap;pointer-events:none
+}
+#message{
+ position:fixed;inset:0;display:flex;align-items:center;
+ justify-content:center;text-align:center;color:white;
+ background:#10251d;z-index:5;padding:25px
+}
 #message.hidden{display:none}
+#toast{
+ position:fixed;top:18px;left:50%;transform:translateX(-50%);
+ background:#183d25;color:white;padding:10px 18px;
+ border:1px solid #80b86a;border-radius:8px;
+ opacity:0;transition:opacity .2s;pointer-events:none
+}
+#toast.show{opacity:1}
+@media(max-width:650px){
+ #controls{font-size:10px;white-space:normal;width:94%}
+ #hud{font-size:11px}
+}
 </style>
 </head>
 <body>
 
 <div id="hud">
-  <strong>🌱 WILDROOT</strong><br>
-  THE FIRST SPROUT<br>
-  LEVEL 1 — SAPLING<br>
-  <span id="status">Ready to explore</span>
+ <strong>🌱 WILDROOT</strong><br>
+ THE FIRST SPROUT<br>
+ LEVEL 1 — SAPLING
+ <hr style="border-color:#527b48">
+ <div id="status">Explore the jungle!</div>
+ <div id="inventory">🪵 WOOD: 0</div>
+ <div id="weapon">⚔ WEAPON: None</div>
+ <div style="color:#b8dba9">Press C to craft</div>
 </div>
 
 <div id="controls">
-  WASD: Move &nbsp; | &nbsp; SPACE: Jump &nbsp; | &nbsp;
-  LEFT CLICK: Attack &nbsp; | &nbsp; RIGHT DRAG: Camera &nbsp; | &nbsp; WHEEL: Zoom
+ WASD: Move | SPACE: Jump | LEFT CLICK: Attack |
+ RIGHT DRAG: Camera | WHEEL: Zoom | C: Craft | R: Reset camera
 </div>
 
+<div id="toast"></div>
 <div id="message">Loading WILDROOT...</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -44,33 +70,43 @@ if(!window.THREE){
  throw new Error("Three.js failed to load");
 }
 
+// =========================
+// GAME SETUP
+// =========================
+
 const scene=new THREE.Scene();
 scene.background=new THREE.Color(0x9acb9a);
-scene.fog=new THREE.Fog(0x9acb9a,18,55);
+scene.fog=new THREE.Fog(0x9acb9a,22,65);
 
-const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,100);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,120);
 
 const renderer=new THREE.WebGLRenderer({antialias:false});
 renderer.setPixelRatio(1);
-renderer.setSize(Math.max(1,Math.floor(innerWidth*.55)),
-                 Math.max(1,Math.floor(innerHeight*.55)),false);
+renderer.setSize(
+ Math.max(1,Math.floor(innerWidth*.55)),
+ Math.max(1,Math.floor(innerHeight*.55)),false
+);
 renderer.domElement.style.width="100vw";
 renderer.domElement.style.height="100vh";
 document.body.appendChild(renderer.domElement);
 
-// LIGHTING
 scene.add(new THREE.HemisphereLight(0xdfffe1,0x38542d,1.5));
-const sunlight=new THREE.DirectionalLight(0xfff1c9,1.1);
+
+const sunlight=new THREE.DirectionalLight(0xfff1c9,1.2);
 sunlight.position.set(-8,15,7);
 scene.add(sunlight);
 
+// =========================
 // MATERIALS
+// =========================
+
 function mat(color){
  return new THREE.MeshLambertMaterial({color});
 }
+
 const grassMat=mat(0x4d8b3b);
 const darkGrass=mat(0x326d32);
-const wood=mat(0x89502b);
+const woodMat=mat(0x89502b);
 const lightWood=mat(0xb8793d);
 const leaf1=mat(0x39a84d);
 const leaf2=mat(0x23833d);
@@ -78,6 +114,8 @@ const leaf3=mat(0x70c94e);
 const eyeMat=mat(0x17251a);
 const white=mat(0xffffff);
 const rootMat=mat(0x754329);
+const rockMat=mat(0x777d65);
+const flowerMat=mat(0xffd75e);
 
 function block(parent,x,y,z,sx,sy,sz,material){
  const mesh=new THREE.Mesh(
@@ -88,100 +126,316 @@ function block(parent,x,y,z,sx,sy,sz,material){
  return mesh;
 }
 
-// GROUND
+// =========================
+// WORLD
+// =========================
+
 const ground=new THREE.Mesh(
- new THREE.PlaneGeometry(120,120),grassMat
+ new THREE.PlaneGeometry(150,150),grassMat
 );
 ground.rotation.x=-Math.PI/2;
 ground.position.y=-.12;
 scene.add(ground);
 
-// JUNGLE DECORATION
-for(let i=0;i<100;i++){
+// Decorations
+for(let i=0;i<180;i++){
+ const x=(Math.random()-.5)*85;
+ const z=(Math.random()-.5)*85;
+
+ if(Math.abs(x)<4&&Math.abs(z)<4)continue;
+
+ const plant=new THREE.Group();
+ const h=.2+Math.random()*.45;
+
+ block(plant,0,h/2,0,.12,h,.12,darkGrass);
+ block(plant,.17,h*.65,0,.36,.12,.2,leaf1);
+ block(plant,-.15,h*.8,.05,.3,.12,.2,leaf2);
+
+ if(Math.random()<.17){
+  block(plant,0,h+.08,0,.13,.13,.13,flowerMat);
+ }
+
+ plant.position.set(x,0,z);
+ scene.add(plant);
+}
+
+// Rocks
+for(let i=0;i<55;i++){
  const x=(Math.random()-.5)*75;
  const z=(Math.random()-.5)*75;
- if(Math.abs(x)<3&&Math.abs(z)<3)continue;
+ if(Math.abs(x)<4&&Math.abs(z)<4)continue;
 
- if(Math.random()<.55){
-  const h=.25+Math.random()*.5;
-  block(scene,x,h/2,z,.12,h,.12,darkGrass);
-  block(scene,x+.17,h*.65,z,.35,.12,.22,leaf1);
-  block(scene,x-.13,h*.8,z-.05,.28,.12,.2,leaf2);
- }else{
-  const h=1.5+Math.random()*2;
-  block(scene,x,h/2,z,.45,h,.45,wood);
-  block(scene,x,h+.7,z,.9,.9,.9,leaf2);
-  block(scene,x-.35,h+1,z+.15,.8,.8,.8,leaf1);
-  block(scene,x+.3,h+1.1,z-.2,.8,.7,.8,leaf3);
- }
+ block(scene,x,.12,z,
+  .3+Math.random()*.5,.2,.3+Math.random()*.5,rockMat);
 }
 
-// SMALL ROCKS
-for(let i=0;i<35;i++){
- const x=(Math.random()-.5)*50;
- const z=(Math.random()-.5)*50;
- if(Math.abs(x)<3&&Math.abs(z)<3)continue;
- block(scene,x,.12,z,.35+Math.random()*.4,.25,.35,mat(0x777d65));
+// =========================
+// TREES
+// =========================
+
+const trees=[];
+const drops=[];
+
+function createTree(x,z){
+ const group=new THREE.Group();
+ const h=1.8+Math.random()*1.5;
+
+ block(group,0,h/2,0,.55,h,.55,woodMat);
+
+ block(group,0,h+.65,0,1.25,1.1,1.25,leaf2);
+ block(group,-.45,h+.9,.1,.95,.9,.95,leaf1);
+ block(group,.4,h+1.05,-.2,.95,.9,.95,leaf3);
+ block(group,0,h+1.35,.1,.8,.7,.8,leaf2);
+
+ group.position.set(x,0,z);
+ scene.add(group);
+
+ trees.push({
+  group:group,
+  hp:3,
+  maxHp:3,
+  h:h
+ });
 }
 
-// SAPLING
+// Create a forest around the starting area
+for(let i=0;i<75;i++){
+ const x=(Math.random()-.5)*65;
+ const z=(Math.random()-.5)*65;
+
+ if(Math.abs(x)<5&&Math.abs(z)<5)continue;
+ createTree(x,z);
+}
+
+// =========================
+// PLAYER
+// =========================
+
 const player=new THREE.Group();
 scene.add(player);
 
 const visual=new THREE.Group();
 player.add(visual);
 
-// BODY / TRUNK
-block(visual,0,1.05,0,.65,.95,.55,wood);
+// Trunk
+block(visual,0,1.05,0,.65,.95,.55,woodMat);
 block(visual,0,1.08,.285,.48,.68,.035,lightWood);
 block(visual,-.18,.95,.31,.06,.55,.025,rootMat);
 block(visual,.17,1.18,.31,.05,.4,.025,rootMat);
 
-// HEAD / LEAF CROWN
+// Leaf crown
 block(visual,0,2.05,0,1.05,.85,.85,leaf1);
 block(visual,-.38,2.3,.02,.55,.5,.65,leaf2);
 block(visual,.38,2.32,.02,.55,.5,.65,leaf3);
 block(visual,0,2.48,-.12,.65,.42,.65,leaf3);
 block(visual,0,1.82,.28,.75,.35,.55,leaf2);
 
-// EYES
+// Eyes
 block(visual,-.22,2.08,.445,.13,.17,.07,white);
 block(visual,.22,2.08,.445,.13,.17,.07,white);
 block(visual,-.22,2.08,.49,.065,.11,.035,eyeMat);
 block(visual,.22,2.08,.49,.065,.11,.035,eyeMat);
 
-// LITTLE SPROUT ON TOP
+// Sprout
 block(visual,0,2.85,0,.09,.35,.09,leaf2);
 block(visual,-.16,2.99,0,.32,.13,.16,leaf3);
 block(visual,.16,3.04,0,.32,.13,.16,leaf1);
 
-// ARMS
+// Arms
 const leftArm=new THREE.Group();
 leftArm.position.set(-.42,1.43,0);
 visual.add(leftArm);
-block(leftArm,0,-.2,0,.22,.48,.22,wood);
+block(leftArm,0,-.2,0,.22,.48,.22,woodMat);
 block(leftArm,0,-.44,.03,.3,.2,.28,leaf2);
 
 const rightArm=new THREE.Group();
 rightArm.position.set(.42,1.43,0);
 visual.add(rightArm);
-block(rightArm,0,-.2,0,.22,.48,.22,wood);
+block(rightArm,0,-.2,0,.22,.48,.22,woodMat);
 block(rightArm,0,-.44,.03,.3,.2,.28,leaf2);
 
-// LEGS
+// Legs
 const leftLeg=new THREE.Group();
 leftLeg.position.set(-.2,.65,0);
 visual.add(leftLeg);
-block(leftLeg,0,-.2,0,.25,.5,.25,wood);
+block(leftLeg,0,-.2,0,.25,.5,.25,woodMat);
 block(leftLeg,0,-.43,.13,.34,.16,.45,rootMat);
 
 const rightLeg=new THREE.Group();
 rightLeg.position.set(.2,.65,0);
 visual.add(rightLeg);
-block(rightLeg,0,-.2,0,.25,.5,.25,wood);
+block(rightLeg,0,-.2,0,.25,.5,.25,woodMat);
 block(rightLeg,0,-.43,.13,.34,.16,.45,rootMat);
 
-// CAMERA SETTINGS
+// Weapon visual
+const weaponGroup=new THREE.Group();
+weaponGroup.position.set(0,-.48,.12);
+rightArm.add(weaponGroup);
+
+function makeWeapon(level){
+ while(weaponGroup.children.length){
+  const child=weaponGroup.children[0];
+  weaponGroup.remove(child);
+ }
+ if(level===0)return;
+
+ // Wooden staff
+ block(weaponGroup,0,-.2,0,.12,.95,.12,lightWood);
+
+ if(level===1){
+  block(weaponGroup,0,.28,0,.34,.3,.34,leaf1);
+  block(weaponGroup,-.19,.38,0,.3,.13,.2,leaf3);
+  block(weaponGroup,.19,.38,0,.3,.13,.2,leaf2);
+ }else{
+  block(weaponGroup,0,.38,0,.45,.4,.45,leaf3);
+  block(weaponGroup,-.24,.58,0,.35,.17,.25,leaf1);
+  block(weaponGroup,.24,.58,0,.35,.17,.25,leaf2);
+  block(weaponGroup,0,.72,0,.2,.28,.2,flowerMat);
+ }
+}
+
+// =========================
+// INVENTORY & CRAFTING
+// =========================
+
+let wood=0;
+let crafted=0;
+
+const weaponNames=[
+ "None",
+ "Bramble Wand",
+ "Ancient Root Staff"
+];
+
+function updateInventory(){
+ document.getElementById("inventory").textContent=
+  "🪵 WOOD: "+wood;
+
+ document.getElementById("weapon").textContent=
+  "⚔ WEAPON: "+weaponNames[crafted];
+
+ makeWeapon(crafted);
+}
+
+let toastTimer;
+
+function showToast(message){
+ const toast=document.getElementById("toast");
+ toast.textContent=message;
+ toast.classList.add("show");
+ clearTimeout(toastTimer);
+ toastTimer=setTimeout(()=>toast.classList.remove("show"),1800);
+}
+
+function craft(){
+ if(crafted===0&&wood>=3){
+  wood-=3;
+  crafted=1;
+  updateInventory();
+  document.getElementById("status").textContent="Bramble Wand crafted!";
+  showToast("🌿 BRAMBLE WAND CRAFTED!");
+ }else if(crafted===1&&wood>=6){
+  wood-=6;
+  crafted=2;
+  updateInventory();
+  document.getElementById("status").textContent="Ancient Root Staff crafted!";
+  showToast("✨ ANCIENT ROOT STAFF CRAFTED!");
+ }else if(crafted===2){
+  showToast("You already have the best weapon!");
+ }else{
+  showToast("Not enough wood!");
+ }
+}
+
+// =========================
+// TREE DROPS
+// =========================
+
+function createWoodDrop(position){
+ const drop=new THREE.Group();
+
+ block(drop,0,0,0,.48,.25,.25,lightWood);
+ block(drop,.12,.12,0,.35,.12,.18,woodMat);
+
+ drop.position.set(position.x,.4,position.z);
+ scene.add(drop);
+
+ drops.push(drop);
+}
+
+// =========================
+// ATTACKING
+// =========================
+
+let attackTime=0;
+let attackCooldown=0;
+
+function attack(){
+ if(attackCooldown>0)return;
+
+ attackTime=.32;
+ attackCooldown=.42;
+
+ let target=null;
+ let nearest=3;
+
+ const facing=new THREE.Vector3(
+  Math.sin(player.rotation.y),0,
+  Math.cos(player.rotation.y)
+ );
+
+ for(const tree of trees){
+  const offset=new THREE.Vector3(
+   tree.group.position.x-player.position.x,
+   0,
+   tree.group.position.z-player.position.z
+  );
+
+  const distance=offset.length();
+  if(distance===0)continue;
+
+  const dot=facing.dot(offset.normalize());
+
+  if(distance<nearest&&dot>.15){
+   nearest=distance;
+   target=tree;
+  }
+ }
+
+ if(target){
+  const damage=crafted===0?1:crafted===1?2:3;
+  target.hp-=damage;
+
+  // Small shake when hit
+  target.group.position.x+=.08;
+
+  if(target.hp<=0){
+   const position=target.group.position.clone();
+
+   scene.remove(target.group);
+   trees.splice(trees.indexOf(target),1);
+
+   createWoodDrop(position);
+
+   document.getElementById("status").textContent=
+    "Tree broken! Collect the wood.";
+
+   showToast("🌳 TREE BROKEN! WOOD DROPPED");
+  }else{
+   document.getElementById("status").textContent=
+    "Tree damaged! "+target.hp+" health remaining.";
+
+   showToast("Tree hit! "+target.hp+"/3 HP");
+  }
+ }else{
+  document.getElementById("status").textContent="Attack!";
+ }
+}
+
+// =========================
+// CAMERA
+// =========================
+
 let cameraYaw=0;
 let cameraPitch=.38;
 let cameraDistance=7;
@@ -204,15 +458,19 @@ renderer.domElement.addEventListener("pointerdown",e=>{
   lastMouseY=e.clientY;
   renderer.domElement.setPointerCapture(e.pointerId);
  }
+
  if(e.button===0)attack();
 });
 
 renderer.domElement.addEventListener("pointermove",e=>{
  if(!dragging)return;
+
  const dx=e.clientX-lastMouseX;
  const dy=e.clientY-lastMouseY;
+
  lastMouseX=e.clientX;
  lastMouseY=e.clientY;
+
  cameraYaw-=dx*.006;
  cameraPitch=Math.max(.12,Math.min(1.15,cameraPitch+dy*.005));
 });
@@ -224,19 +482,36 @@ renderer.domElement.addEventListener("wheel",e=>{
  cameraDistance=Math.max(4,Math.min(12,cameraDistance+e.deltaY*.008));
 },{passive:true});
 
-// INPUT
+// =========================
+// CONTROLS
+// =========================
+
 const keys={};
+
 window.addEventListener("keydown",e=>{
  keys[e.code]=true;
- if(["Space","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.code))
+
+ if(["Space","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.code)){
   e.preventDefault();
+ }
+
  if(e.code==="Space"&&!e.repeat)jump();
+ if(e.code==="KeyC"&&!e.repeat)craft();
  if(e.code==="KeyR")resetCamera();
 });
-window.addEventListener("keyup",e=>keys[e.code]=false);
-window.addEventListener("blur",()=>Object.keys(keys).forEach(k=>keys[k]=false));
 
-// MOVEMENT
+window.addEventListener("keyup",e=>{
+ keys[e.code]=false;
+});
+
+window.addEventListener("blur",()=>{
+ Object.keys(keys).forEach(k=>keys[k]=false);
+});
+
+// =========================
+// MOVEMENT & JUMPING
+// =========================
+
 const velocity=new THREE.Vector3();
 const direction=new THREE.Vector3();
 const forward=new THREE.Vector3();
@@ -245,21 +520,13 @@ const right=new THREE.Vector3();
 let grounded=true;
 let verticalVelocity=0;
 let walkTime=0;
-let attackTime=0;
-let attackCooldown=0;
 let jumpSquash=0;
 
 function jump(){
  if(!grounded)return;
  grounded=false;
  verticalVelocity=7.3;
-}
-
-function attack(){
- if(attackCooldown>0)return;
- attackTime=.32;
- attackCooldown=.42;
- document.getElementById("status").textContent="Sapling attack!";
+ document.getElementById("status").textContent="Jumping!";
 }
 
 function smoothAngle(current,target,amount){
@@ -267,23 +534,37 @@ function smoothAngle(current,target,amount){
  return current+diff*amount;
 }
 
+// =========================
 // CAMERA FOLLOW
+// =========================
+
 const cameraTarget=new THREE.Vector3();
 const desiredCamera=new THREE.Vector3();
 
 function updateCamera(dt){
  const horizontal=Math.cos(cameraPitch)*cameraDistance;
+
  desiredCamera.set(
   player.position.x+Math.sin(cameraYaw)*horizontal,
   player.position.y+Math.sin(cameraPitch)*cameraDistance+1.1,
   player.position.z+Math.cos(cameraYaw)*horizontal
  );
+
  camera.position.lerp(desiredCamera,1-Math.exp(-7*dt));
- cameraTarget.set(player.position.x,player.position.y+1.25,player.position.z);
+
+ cameraTarget.set(
+  player.position.x,
+  player.position.y+1.25,
+  player.position.z
+ );
+
  camera.lookAt(cameraTarget);
 }
 
-// ANIMATION LOOP
+// =========================
+// MAIN GAME LOOP
+// =========================
+
 const clock=new THREE.Clock();
 let elapsed=0;
 
@@ -293,11 +574,14 @@ function animate(){
  const dt=Math.min(clock.getDelta(),.05);
  elapsed+=dt;
 
- // CAMERA-RELATIVE MOVEMENT
- const forwardInput=(keys.KeyW||keys.ArrowUp?1:0)-
-                    (keys.KeyS||keys.ArrowDown?1:0);
- const sideInput=(keys.KeyD||keys.ArrowRight?1:0)-
-                 (keys.KeyA||keys.ArrowLeft?1:0);
+ // Movement relative to camera
+ const forwardInput=
+  (keys.KeyW||keys.ArrowUp?1:0)-
+  (keys.KeyS||keys.ArrowDown?1:0);
+
+ const sideInput=
+  (keys.KeyD||keys.ArrowRight?1:0)-
+  (keys.KeyA||keys.ArrowLeft?1:0);
 
  forward.set(-Math.sin(cameraYaw),0,-Math.cos(cameraYaw));
  right.set(Math.cos(cameraYaw),0,-Math.sin(cameraYaw));
@@ -310,25 +594,28 @@ function animate(){
 
  const moving=direction.lengthSq()>.001;
  const maxSpeed=4.3;
- const acceleration= moving?18:13;
+ const acceleration=moving?18:13;
 
  const targetVelocity=direction.clone().multiplyScalar(maxSpeed);
- velocity.x+= (targetVelocity.x-velocity.x)*Math.min(1,acceleration*dt);
- velocity.z+= (targetVelocity.z-velocity.z)*Math.min(1,acceleration*dt);
+
+ velocity.x+=(targetVelocity.x-velocity.x)*Math.min(1,acceleration*dt);
+ velocity.z+=(targetVelocity.z-velocity.z)*Math.min(1,acceleration*dt);
 
  player.position.x+=velocity.x*dt;
  player.position.z+=velocity.z*dt;
 
  if(moving){
   const targetYaw=Math.atan2(direction.x,direction.z);
-  player.rotation.y=smoothAngle(player.rotation.y,targetYaw,
-                                1-Math.exp(-12*dt));
+  player.rotation.y=smoothAngle(
+   player.rotation.y,targetYaw,1-Math.exp(-12*dt)
+  );
  }
 
- // JUMP PHYSICS
+ // Jump physics
  if(!grounded){
   verticalVelocity-=18*dt;
   player.position.y+=verticalVelocity*dt;
+
   if(player.position.y<=0){
    player.position.y=0;
    verticalVelocity=0;
@@ -338,7 +625,7 @@ function animate(){
   }
  }
 
- // WALKING ANIMATION
+ // Walking animation
  if(moving&&grounded){
   walkTime+=dt*11;
  }else{
@@ -346,13 +633,15 @@ function animate(){
  }
 
  const swing=grounded&&moving?Math.sin(walkTime)*.55:0;
+
  leftLeg.rotation.x=swing;
  rightLeg.rotation.x=-swing;
  leftArm.rotation.x=-swing*.8;
  rightArm.rotation.x=swing*.8;
 
- // ATTACK ANIMATION
+ // Attack animation
  attackCooldown=Math.max(0,attackCooldown-dt);
+
  if(attackTime>0){
   attackTime-=dt;
   const progress=1-attackTime/.32;
@@ -360,30 +649,66 @@ function animate(){
   rightArm.rotation.z=-.35*Math.sin(progress*Math.PI);
  }
 
- // LITTLE BOB AND LANDING SQUASH
+ // Jump landing squash
  jumpSquash=Math.max(0,jumpSquash-dt);
+
  visual.position.y=grounded?
-  Math.sin(walkTime*2)*.025-jumpSquash*.6:
-  0;
+  Math.sin(walkTime*2)*.025-jumpSquash*.6:0;
 
  const squash=1-jumpSquash;
- visual.scale.set(1+.12*(1-squash),squash,1+.12*(1-squash));
+ visual.scale.set(
+  1+.12*(1-squash),
+  squash,
+  1+.12*(1-squash)
+ );
 
- // LEAF WOBBLE
  visual.rotation.z=Math.sin(elapsed*2.2)*.025;
+
+ // Collect wood
+ for(let i=drops.length-1;i>=0;i--){
+  const drop=drops[i];
+
+  drop.rotation.y+=dt*1.5;
+  drop.position.y=.4+Math.sin(elapsed*3+i)*.08;
+
+  const dx=drop.position.x-player.position.x;
+  const dz=drop.position.z-player.position.z;
+  const distance=Math.sqrt(dx*dx+dz*dz);
+
+  if(distance<1.5){
+   wood+=3;
+   scene.remove(drop);
+   drops.splice(i,1);
+
+   updateInventory();
+
+   document.getElementById("status").textContent="Wood collected!";
+   showToast("🪵 +3 WOOD");
+  }
+ }
 
  updateCamera(dt);
  renderer.render(scene,camera);
 }
 
+// =========================
+// RESIZE
+// =========================
+
 window.addEventListener("resize",()=>{
  camera.aspect=innerWidth/innerHeight;
  camera.updateProjectionMatrix();
- renderer.setSize(Math.max(1,Math.floor(innerWidth*.55)),
-                  Math.max(1,Math.floor(innerHeight*.55)),false);
+
+ renderer.setSize(
+  Math.max(1,Math.floor(innerWidth*.55)),
+  Math.max(1,Math.floor(innerHeight*.55)),false
+ );
 });
 
+updateInventory();
+
 document.getElementById("message").classList.add("hidden");
+
 animate();
 </script>
 </body>
