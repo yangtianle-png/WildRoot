@@ -3,348 +3,176 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>VOID//RUN</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VOID RUN</title>
 <style>
 *{box-sizing:border-box}
-body{
-  margin:0;background:#090912;color:white;
-  font-family:monospace;display:flex;
-  align-items:center;justify-content:center;
-  min-height:100vh;padding:15px
-}
-main{width:min(900px,100%)}
-header{display:flex;justify-content:space-between;align-items:center}
-h1{letter-spacing:5px;color:#bba2ff}
-#stats{display:flex;gap:15px;flex-wrap:wrap;color:#b9b9d0}
-canvas{
- width:100%;display:block;background:#11111c;
- border:2px solid #39304f;border-radius:8px;
- image-rendering:pixelated
-}
-#message{color:#bba2ff;text-align:center;min-height:24px}
-#controls{color:#9999b4;font-size:12px;text-align:center;line-height:2}
-button{
- background:#29213e;color:white;border:1px solid #8b6ed0;
- padding:12px 18px;cursor:pointer;font-family:monospace;
- border-radius:5px
-}
-button:hover{background:#49336d}
-#overlay{
- position:fixed;inset:0;background:#090912eF;
- display:flex;align-items:center;justify-content:center;
- padding:20px
-}
-#panel{
- max-width:420px;width:100%;text-align:center;
- background:#171426;border:1px solid #7655a8;
- padding:28px;border-radius:12px
-}
-#choices{display:grid;gap:10px}
-.hidden{display:none!important}
+body{margin:0;background:#090b12;color:white;font-family:Arial,sans-serif;text-align:center}
+h1{color:#a78bfa;letter-spacing:8px;font-size:42px;margin:20px}
+p{color:#aaa}
+button{background:#8b5cf6;color:white;border:0;padding:14px 28px;border-radius:9px;font-size:17px;cursor:pointer;margin:8px}
+button:hover{background:#a78bfa}
+#game{display:block;background:#111827;border:2px solid #3730a3;margin:15px auto;max-width:95vw}
+#stats{font-size:17px;color:#c4b5fd}
+#overlay{position:fixed;inset:0;background:#080912eF;display:flex;align-items:center;justify-content:center;flex-direction:column;z-index:2;padding:20px}
+#overlay h1{font-size:50px}
+.hidden{display:none}
 </style>
 </head>
 <body>
-<main>
-<header>
-<h1>VOID//RUN</h1>
-<div id="stats">
-<span id="hp">HP: 100</span>
-<span id="floor">FLOOR: 1</span>
-<span id="xp">XP: 0</span>
-</div>
-</header>
-<canvas id="game" width="800" height="560"></canvas>
-<p id="message">Explore. Survive. Descend.</p>
-<div id="controls">
-WASD / ARROWS: MOVE &nbsp; SPACE: ATTACK &nbsp; ENTER: START
-</div>
-</main>
+<h1>VOID RUN</h1>
+<div id="stats">Floor: 1 | HP: 100 | XP: 0</div>
+<canvas id="game" width="800" height="500"></canvas>
+<p>Move: WASD / Arrow Keys | Attack: SPACE</p>
 
 <div id="overlay">
-<div id="panel">
-<h1 id="heading">VOID//RUN</h1>
-<p id="description">A dungeon that never ends. How deep can you go?</p>
-<div id="choices">
-<button id="start">ENTER THE VOID</button>
-</div>
-</div>
+<h1>VOID RUN</h1>
+<p>Enter the dungeon. Survive. Get stronger.</p>
+<button id="start">START RUN</button>
 </div>
 
 <script>
 const canvas=document.getElementById("game");
 const ctx=canvas.getContext("2d");
-const W=800,H=560;
-const keys={};
-let player,enemies,orbs,particles;
-let floor=1,xp=0,level=1,gameOver=false;
-let attacking=0,attackCooldown=0;
-let room=[],exit,upgradeMode=false;
-let last=0;
+const overlay=document.getElementById("overlay");
+const stats=document.getElementById("stats");
 
-const rand=(a,b)=>Math.random()*(b-a)+a;
-const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+let player, enemies, keys={}, floor=1, xp=0, running=false;
+let lastAttack=0, lastTime=0, animation;
 
-function generate(){
- room=[];
- for(let y=30;y<H-30;y+=40)
- for(let x=30;x<W-30;x+=40)
- room.push({x,y});
- exit={x:740,y:510};
+function reset(){
+ player={x:400,y:250,hp:100,speed:3.2,r:12};
  enemies=[];
- orbs=[];
- particles=[];
- player.x=60;player.y=60;
- for(let i=0;i<Math.min(3+floor,12);i++){
-  let x=rand(150,700),y=rand(120,460);
-  enemies.push({
-   x,y,hp:30+floor*8,max:30+floor*8,
-   speed:rand(45,75)+floor*3,
-   damage:10+floor*2,
-   size:12
-  });
- }
+ floor=1;xp=0;
+ spawnEnemies();
+ updateStats();
 }
 
-function startGame(){
- floor=1;xp=0;level=1;gameOver=false;
- player={x:60,y:60,hp:100,max:100,
- speed:190,damage:20,range:65};
- generate();
- document.getElementById("overlay").classList.add("hidden");
- updateStats();
+function spawnEnemies(){
+ enemies=[];
+ for(let i=0;i<3+floor;i++){
+  let x,y;
+  do{
+   x=40+Math.random()*720;
+   y=40+Math.random()*420;
+  }while(Math.hypot(x-400,y-250)<100);
+  enemies.push({x,y,hp:30+floor*5,r:13,speed:0.7+floor*.06});
+ }
 }
 
 function updateStats(){
- document.getElementById("hp").textContent=
- "HP: "+Math.ceil(player.hp)+"/"+player.max;
- document.getElementById("floor").textContent="FLOOR: "+floor;
- document.getElementById("xp").textContent="LV "+level+" | XP: "+xp;
+ stats.textContent=`Floor: ${floor} | HP: ${Math.max(0,player.hp)} | XP: ${xp}`;
 }
 
-function burst(x,y,color){
- for(let i=0;i<8;i++)
- particles.push({
-  x,y,vx:rand(-100,100),vy:rand(-100,100),
-  life:.4,color
- });
+function start(){
+ cancelAnimationFrame(animation);
+ reset();
+ running=true;
+ overlay.classList.add("hidden");
+ lastTime=performance.now();
+ animation=requestAnimationFrame(loop);
 }
+
+document.getElementById("start").onclick=start;
+
+window.addEventListener("keydown",e=>{
+ keys[e.key.toLowerCase()]=true;
+ if([" ","arrowup","arrowdown","arrowleft","arrowright"].includes(e.key.toLowerCase()))e.preventDefault();
+});
+window.addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
 
 function attack(){
- if(gameOver||upgradeMode||attackCooldown>0)return;
- attacking=.18;attackCooldown=.35;
- let hit=false;
- for(let e of [...enemies]){
-  if(dist(player,e)<player.range){
-   e.hp-=player.damage;
-   burst(e.x,e.y,"#ff6b9c");
-   hit=true;
-   if(e.hp<=0){
-    enemies.splice(enemies.indexOf(e),1);
-    orbs.push({x:e.x,y:e.y});
-   }
+ let now=performance.now();
+ if(now-lastAttack<350)return;
+ lastAttack=now;
+ for(let enemy of enemies){
+  if(Math.hypot(enemy.x-player.x,enemy.y-player.y)<65){
+   enemy.hp-=20;
   }
  }
- if(hit)document.getElementById("message").textContent="NICE HIT!";
-}
-
-function levelUp(){
- level++;
- upgradeMode=true;
- const upgrades=[
-  {name:"SHARPENED BLADE",desc:"+12 attack damage",
-   fn:()=>player.damage+=12},
-  {name:"QUICK FEET",desc:"+35 movement speed",
-   fn:()=>player.speed+=35},
-  {name:"VITALITY",desc:"+30 maximum health and heal 30",
-   fn:()=>{player.max+=30;player.hp=Math.min(player.max,player.hp+30)}},
-  {name:"WIDE SWING",desc:"+15 attack range",
-   fn:()=>player.range+=15}
- ];
- const selected=[...upgrades].sort(()=>Math.random()-.5).slice(0,3);
- document.getElementById("heading").textContent="LEVEL UP!";
- document.getElementById("description").textContent="Choose an upgrade.";
- const choices=document.getElementById("choices");
- choices.innerHTML="";
- selected.forEach(u=>{
-  const b=document.createElement("button");
-  b.innerHTML=u.name+"<br><small>"+u.desc+"</small>";
-  b.onclick=()=>{
-   u.fn();upgradeMode=false;
-   document.getElementById("overlay").classList.add("hidden");
-   updateStats();
-  };
-  choices.appendChild(b);
+ enemies=enemies.filter(e=>{
+  if(e.hp<=0){xp+=10;return false}
+  return true;
  });
- document.getElementById("overlay").classList.remove("hidden");
-}
-
-function nextFloor(){
- floor++;
- generate();
- document.getElementById("message").textContent=
- "FLOOR "+floor+" — Something stirs in the darkness...";
+ if(enemies.length===0){
+  floor++;
+  player.hp=Math.min(100,player.hp+20);
+  spawnEnemies();
+ }
  updateStats();
 }
 
-function die(){
- gameOver=true;
- document.getElementById("heading").textContent="RUN ENDED";
- document.getElementById("description").textContent=
- "You reached floor "+floor+". Your journey ends here.";
- document.getElementById("choices").innerHTML=
- '<button onclick="startGame()">TRY AGAIN</button>';
- document.getElementById("overlay").classList.remove("hidden");
-}
+function loop(time){
+ if(!running)return;
+ let dt=Math.min((time-lastTime)/16.67,2);
+ lastTime=time;
 
-function update(dt){
- if(gameOver||upgradeMode)return;
  let dx=0,dy=0;
- if(keys.w||keys.ArrowUp)dy--;
- if(keys.s||keys.ArrowDown)dy++;
- if(keys.a||keys.ArrowLeft)dx--;
- if(keys.d||keys.ArrowRight)dx++;
- if(dx||dy){
-  let n=Math.hypot(dx,dy);
-  player.x+=dx/n*player.speed*dt;
-  player.y+=dy/n*player.speed*dt;
- }
- player.x=clamp(player.x,20,W-20);
- player.y=clamp(player.y,20,H-20);
+ if(keys.w||keys.arrowup)dy--;
+ if(keys.s||keys.arrowdown)dy++;
+ if(keys.a||keys.arrowleft)dx--;
+ if(keys.d||keys.arrowright)dx++;
+ if(dx&&dy){dx*=.707;dy*=.707}
+ player.x=Math.max(15,Math.min(785,player.x+dx*player.speed*dt));
+ player.y=Math.max(15,Math.min(485,player.y+dy*player.speed*dt));
 
- attackCooldown=Math.max(0,attackCooldown-dt);
- attacking=Math.max(0,attacking-dt);
+ if(keys[" "])attack();
 
  for(let e of enemies){
-  let d=dist(player,e);
-  if(d>22){
-   e.x+=(player.x-e.x)/d*e.speed*dt;
-   e.y+=(player.y-e.y)/d*e.speed*dt;
-  }else{
-   e.cooldown=(e.cooldown||0)-dt;
-   if(e.cooldown<=0){
-    player.hp-=e.damage;
-    e.cooldown=.8;
-    burst(player.x,player.y,"#ff5555");
-    updateStats();
-   }
-  }
+  let a=player.x-e.x,b=player.y-e.y;
+  let dist=Math.hypot(a,b)||1;
+  e.x+=a/dist*e.speed*dt;
+  e.y+=b/dist*e.speed*dt;
+  if(dist<player.r+e.r){
+   e.touch=(e.touch||0)+dt;
+   if(e.touch>35){player.hp-=5;e.touch=0;updateStats()}
+  }else e.touch=0;
  }
 
- for(let o of [...orbs]){
-  if(dist(player,o)<20){
-   orbs.splice(orbs.indexOf(o),1);
-   xp+=1;
-   if(xp>=level*3){
-    xp=0;levelUp();
-   }
-   updateStats();
-  }
+ draw();
+
+ if(player.hp<=0){
+  running=false;
+  overlay.classList.remove("hidden");
+  overlay.innerHTML=`<h1>RUN OVER</h1><p>You reached floor ${floor} and earned ${xp} XP.</p><button id="start">TRY AGAIN</button>`;
+  document.getElementById("start").onclick=start;
+  return;
  }
 
- particles=particles.filter(p=>p.life>0);
- for(let p of particles){
-  p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt;
- }
- if(player.hp<=0)die();
-
- if(enemies.length===0&&dist(player,exit)<30)nextFloor();
+ animation=requestAnimationFrame(loop);
 }
 
 function draw(){
- ctx.clearRect(0,0,W,H);
- ctx.fillStyle="#11111c";
- ctx.fillRect(0,0,W,H);
+ ctx.clearRect(0,0,800,500);
 
- // Floor grid
- ctx.strokeStyle="#222039";ctx.lineWidth=1;
- for(let x=0;x<W;x+=40){
-  ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();
+ ctx.strokeStyle="#20283b";
+ for(let x=0;x<800;x+=40){
+  ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,500);ctx.stroke();
  }
- for(let y=0;y<H;y+=40){
-  ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();
- }
-
- // Exit
- ctx.fillStyle=enemies.length===0?"#46ffb0":"#383047";
- ctx.shadowBlur=enemies.length===0?20:0;
- ctx.shadowColor="#46ffb0";
- ctx.fillRect(exit.x-15,exit.y-15,30,30);
- ctx.shadowBlur=0;
- ctx.fillStyle="#fff";
- ctx.font="11px monospace";
- ctx.fillText("EXIT",exit.x-13,exit.y-23);
-
- // XP
- for(let o of orbs){
-  ctx.fillStyle="#65eaff";ctx.shadowBlur=12;
-  ctx.shadowColor="#65eaff";
-  ctx.beginPath();ctx.arc(o.x,o.y,5,0,Math.PI*2);ctx.fill();
- }
- ctx.shadowBlur=0;
-
- // Enemies
- for(let e of enemies){
-  ctx.fillStyle="#ff477b";ctx.shadowBlur=14;
-  ctx.shadowColor="#ff477b";
-  ctx.beginPath();ctx.arc(e.x,e.y,e.size,0,Math.PI*2);ctx.fill();
-  ctx.shadowBlur=0;
-  ctx.fillStyle="#333";ctx.fillRect(e.x-15,e.y-23,30,4);
-  ctx.fillStyle="#ff477b";
-  ctx.fillRect(e.x-15,e.y-23,30*e.hp/e.max,4);
- }
-
- // Attack ring
- if(attacking>0){
-  ctx.strokeStyle="#e4c1ff";ctx.lineWidth=5;
-  ctx.beginPath();ctx.arc(player.x,player.y,player.range,0,Math.PI*2);
-  ctx.stroke();
+ for(let y=0;y<500;y+=40){
+  ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(800,y);ctx.stroke();
  }
 
  // Player
- ctx.shadowBlur=18;ctx.shadowColor="#b79aff";
- ctx.fillStyle="#d8c3ff";
- ctx.beginPath();ctx.arc(player.x,player.y,13,0,Math.PI*2);ctx.fill();
- ctx.shadowBlur=0;
- ctx.fillStyle="#16101f";
- ctx.fillRect(player.x-4,player.y-3,3,3);
- ctx.fillRect(player.x+3,player.y-3,3,3);
+ ctx.fillStyle="#a78bfa";
+ ctx.beginPath();ctx.arc(player.x,player.y,player.r,0,Math.PI*2);ctx.fill();
 
- // Particles
- for(let p of particles){
-  ctx.globalAlpha=Math.max(0,p.life*2);
-  ctx.fillStyle=p.color;
-  ctx.fillRect(p.x,p.y,4,4);
+ // Enemies
+ for(let e of enemies){
+  ctx.fillStyle="#f43f5e";
+  ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle="#333";
+  ctx.fillRect(e.x-15,e.y-22,30,4);
+  ctx.fillStyle="#fb7185";
+  ctx.fillRect(e.x-15,e.y-22,30*Math.max(0,e.hp)/(30+floor*5),4);
  }
- ctx.globalAlpha=1;
 
- // Instructions
- if(enemies.length===0){
-  ctx.fillStyle="#46ffb0";ctx.font="16px monospace";
-  ctx.fillText("ALL CLEAR — FIND THE EXIT",260,40);
- }
+ ctx.fillStyle="#fff";
+ ctx.font="13px Arial";
+ ctx.fillText("VOID DUNGEON",15,22);
 }
 
-function loop(time){
- const dt=Math.min((time-last)/1000,.04)||0;
- last=time;
- update(dt);
- draw();
- requestAnimationFrame(loop);
-}
-
-document.addEventListener("keydown",e=>{
- keys[e.key.toLowerCase()]=true;
- keys[e.key]=true;
- if(e.code==="Space"){e.preventDefault();attack();}
-});
-document.addEventListener("keyup",e=>{
- keys[e.key.toLowerCase()]=false;
- keys[e.key]=false;
-});
-document.getElementById("start").onclick=startGame;
-requestAnimationFrame(loop);
+draw();
 </script>
 </body>
 </html>
