@@ -2,257 +2,389 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>WILDROOT 3D</title>
 <style>
-* { box-sizing: border-box; }
-body {
-  margin: 0;
-  overflow: hidden;
-  background: #172c20;
-  font-family: monospace;
-}
-canvas {
-  display: block;
-  width: 100vw;
-  height: 100vh;
-  image-rendering: pixelated;
-}
-#hud {
-  position: fixed;
-  top: 18px;
-  left: 20px;
-  color: white;
-  text-shadow: 2px 2px #18321d;
-  pointer-events: none;
-}
-#hud h1 {
-  margin: 0;
-  color: #a5ee75;
-  font-size: 26px;
-}
-#hud p { margin-top: 6px; }
-#help {
-  position: fixed;
-  bottom: 20px;
-  width: 100%;
-  text-align: center;
-  color: white;
-  text-shadow: 2px 2px #18321d;
-  pointer-events: none;
-}
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#172b20;font-family:Arial,sans-serif}
+canvas{display:block;width:100vw;height:100vh;image-rendering:pixelated}
+#hud{position:fixed;top:18px;left:18px;color:white;background:#10251ddd;
+padding:13px 17px;border:2px solid #527b48;border-radius:9px;
+font-size:14px;line-height:1.7;pointer-events:none}
+#controls{position:fixed;bottom:15px;left:50%;transform:translateX(-50%);
+color:white;background:#10251dcc;padding:9px 15px;border-radius:8px;
+font-size:12px;text-align:center;white-space:nowrap;pointer-events:none}
+#message{position:fixed;inset:0;display:flex;align-items:center;
+justify-content:center;color:white;text-align:center;background:#10251d;
+z-index:5;padding:25px}
+#message.hidden{display:none}
 </style>
 </head>
 <body>
 
 <div id="hud">
-  <h1>WILDROOT</h1>
-  <p>THE FIRST SPROUT</p>
-  <p>🌱 LEVEL 1 — SAPLING</p>
+  <strong>🌱 WILDROOT</strong><br>
+  THE FIRST SPROUT<br>
+  LEVEL 1 — SAPLING<br>
+  <span id="status">Ready to explore</span>
 </div>
-<div id="help">WASD / ARROW KEYS TO MOVE</div>
+
+<div id="controls">
+  WASD: Move &nbsp; | &nbsp; SPACE: Jump &nbsp; | &nbsp;
+  LEFT CLICK: Attack &nbsp; | &nbsp; RIGHT DRAG: Camera &nbsp; | &nbsp; WHEEL: Zoom
+</div>
+
+<div id="message">Loading WILDROOT...</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
-(() => {
-"use strict";
-
-if (!window.THREE) {
-  document.body.innerHTML =
-    "<h2 style='color:white;padding:30px'>Could not load the 3D engine. Check your internet connection and reopen this file.</h2>";
-  return;
+if(!window.THREE){
+ document.getElementById("message").innerHTML=
+ "Could not load the 3D engine.<br><br>Check your internet connection and reload.";
+ throw new Error("Three.js failed to load");
 }
 
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x83b9a0);
-scene.fog = new THREE.Fog(0x83b9a0, 12, 35);
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x9acb9a);
+scene.fog=new THREE.Fog(0x9acb9a,18,55);
 
-const camera = new THREE.PerspectiveCamera(
-  55, window.innerWidth / window.innerHeight, 0.1, 100
-);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,100);
 
-const renderer = new THREE.WebGLRenderer({ antialias: false });
+const renderer=new THREE.WebGLRenderer({antialias:false});
 renderer.setPixelRatio(1);
-renderer.setSize(
-  Math.max(1, Math.floor(window.innerWidth * 0.45)),
-  Math.max(1, Math.floor(window.innerHeight * 0.45)),
-  false
-);
-renderer.domElement.style.width = "100vw";
-renderer.domElement.style.height = "100vh";
-renderer.domElement.style.imageRendering = "pixelated";
+renderer.setSize(Math.max(1,Math.floor(innerWidth*.55)),
+                 Math.max(1,Math.floor(innerHeight*.55)),false);
+renderer.domElement.style.width="100vw";
+renderer.domElement.style.height="100vh";
 document.body.appendChild(renderer.domElement);
 
-// Lighting
-scene.add(new THREE.HemisphereLight(0xd9f5d6, 0x354b26, 2));
-
-const sunlight = new THREE.DirectionalLight(0xfff1c4, 2);
-sunlight.position.set(-5, 10, 6);
+// LIGHTING
+scene.add(new THREE.HemisphereLight(0xdfffe1,0x38542d,1.5));
+const sunlight=new THREE.DirectionalLight(0xfff1c9,1.1);
+sunlight.position.set(-8,15,7);
 scene.add(sunlight);
 
-// Materials
-function mat(color) {
-  return new THREE.MeshLambertMaterial({ color });
+// MATERIALS
+function mat(color){
+ return new THREE.MeshLambertMaterial({color});
+}
+const grassMat=mat(0x4d8b3b);
+const darkGrass=mat(0x326d32);
+const wood=mat(0x89502b);
+const lightWood=mat(0xb8793d);
+const leaf1=mat(0x39a84d);
+const leaf2=mat(0x23833d);
+const leaf3=mat(0x70c94e);
+const eyeMat=mat(0x17251a);
+const white=mat(0xffffff);
+const rootMat=mat(0x754329);
+
+function block(parent,x,y,z,sx,sy,sz,material){
+ const mesh=new THREE.Mesh(
+  new THREE.BoxGeometry(sx,sy,sz),material
+ );
+ mesh.position.set(x,y,z);
+ parent.add(mesh);
+ return mesh;
 }
 
-const wood = mat(0x986039);
-const darkWood = mat(0x66432c);
-const leaf1 = mat(0x55a832);
-const leaf2 = mat(0x82c940);
-const leaf3 = mat(0x347d2a);
-const eyes = mat(0x171b12);
-const white = mat(0xffffff);
-
-function block(parent, material, x,y,z, sx,sy,sz) {
-  const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(sx,sy,sz), material
-  );
-  mesh.position.set(x,y,z);
-  parent.add(mesh);
-  return mesh;
-}
-
-// Jungle floor
-const ground = new THREE.Mesh(
-  new THREE.PlaneGeometry(100,100),
-  mat(0x477d35)
+// GROUND
+const ground=new THREE.Mesh(
+ new THREE.PlaneGeometry(120,120),grassMat
 );
-ground.rotation.x = -Math.PI/2;
-ground.position.y = -0.06;
+ground.rotation.x=-Math.PI/2;
+ground.position.y=-.12;
 scene.add(ground);
 
-// Little patches of grass
-for (let i=0; i<90; i++) {
-  const x = (Math.random()-0.5)*35;
-  const z = (Math.random()-0.5)*35;
-  const grass = block(
-    scene, [leaf1,leaf2,leaf3][i%3],
-    x, 0.12, z, 0.12, 0.25, 0.12
-  );
-  grass.rotation.z = (Math.random()-0.5)*0.5;
+// JUNGLE DECORATION
+for(let i=0;i<100;i++){
+ const x=(Math.random()-.5)*75;
+ const z=(Math.random()-.5)*75;
+ if(Math.abs(x)<3&&Math.abs(z)<3)continue;
+
+ if(Math.random()<.55){
+  const h=.25+Math.random()*.5;
+  block(scene,x,h/2,z,.12,h,.12,darkGrass);
+  block(scene,x+.17,h*.65,z,.35,.12,.22,leaf1);
+  block(scene,x-.13,h*.8,z-.05,.28,.12,.2,leaf2);
+ }else{
+  const h=1.5+Math.random()*2;
+  block(scene,x,h/2,z,.45,h,.45,wood);
+  block(scene,x,h+.7,z,.9,.9,.9,leaf2);
+  block(scene,x-.35,h+1,z+.15,.8,.8,.8,leaf1);
+  block(scene,x+.3,h+1.1,z-.2,.8,.7,.8,leaf3);
+ }
 }
 
-// Create the sapling
-const sapling = new THREE.Group();
-scene.add(sapling);
+// SMALL ROCKS
+for(let i=0;i<35;i++){
+ const x=(Math.random()-.5)*50;
+ const z=(Math.random()-.5)*50;
+ if(Math.abs(x)<3&&Math.abs(z)<3)continue;
+ block(scene,x,.12,z,.35+Math.random()*.4,.25,.35,mat(0x777d65));
+}
 
-// Body
-block(sapling, wood, 0,0.85,0, 0.65,0.9,0.48);
-block(sapling, darkWood, 0,0.47,0, 0.68,0.16,0.5);
+// SAPLING
+const player=new THREE.Group();
+scene.add(player);
 
-// Head / leafy crown
-block(sapling, leaf1, 0,1.75,0, 1.05,0.75,0.85);
-block(sapling, leaf2, -0.28,2.05,0.02, 0.48,0.42,0.52);
-block(sapling, leaf2, 0.25,2.02,-0.03, 0.48,0.4,0.48);
-block(sapling, leaf3, 0,1.52,0.32, 0.38,0.25,0.25);
+const visual=new THREE.Group();
+player.add(visual);
 
-// Eyes on the front
-block(sapling, white, -0.2,1.76,0.44, 0.15,0.18,0.07);
-block(sapling, white, 0.2,1.76,0.44, 0.15,0.18,0.07);
-block(sapling, eyes, -0.18,1.75,0.49, 0.07,0.11,0.04);
-block(sapling, eyes, 0.22,1.75,0.49, 0.07,0.11,0.04);
+// BODY / TRUNK
+block(visual,0,1.05,0,.65,.95,.55,wood);
+block(visual,0,1.08,.285,.48,.68,.035,lightWood);
+block(visual,-.18,.95,.31,.06,.55,.025,rootMat);
+block(visual,.17,1.18,.31,.05,.4,.025,rootMat);
 
-// Arms
-const leftArm = new THREE.Group();
-leftArm.position.set(-0.4,1.12,0);
-sapling.add(leftArm);
-block(leftArm, wood, 0,-0.2,0, 0.22,0.48,0.23);
-block(leftArm, leaf1, 0,-0.44,0, 0.25,0.16,0.25);
+// HEAD / LEAF CROWN
+block(visual,0,2.05,0,1.05,.85,.85,leaf1);
+block(visual,-.38,2.3,.02,.55,.5,.65,leaf2);
+block(visual,.38,2.32,.02,.55,.5,.65,leaf3);
+block(visual,0,2.48,-.12,.65,.42,.65,leaf3);
+block(visual,0,1.82,.28,.75,.35,.55,leaf2);
 
-const rightArm = new THREE.Group();
-rightArm.position.set(0.4,1.12,0);
-sapling.add(rightArm);
-block(rightArm, wood, 0,-0.2,0, 0.22,0.48,0.23);
-block(rightArm, leaf1, 0,-0.44,0, 0.25,0.16,0.25);
+// EYES
+block(visual,-.22,2.08,.445,.13,.17,.07,white);
+block(visual,.22,2.08,.445,.13,.17,.07,white);
+block(visual,-.22,2.08,.49,.065,.11,.035,eyeMat);
+block(visual,.22,2.08,.49,.065,.11,.035,eyeMat);
 
-// Legs
-const leftLeg = new THREE.Group();
-leftLeg.position.set(-0.2,0.48,0);
-sapling.add(leftLeg);
-block(leftLeg, darkWood, 0,-0.2,0, 0.22,0.42,0.25);
+// LITTLE SPROUT ON TOP
+block(visual,0,2.85,0,.09,.35,.09,leaf2);
+block(visual,-.16,2.99,0,.32,.13,.16,leaf3);
+block(visual,.16,3.04,0,.32,.13,.16,leaf1);
 
-const rightLeg = new THREE.Group();
-rightLeg.position.set(0.2,0.48,0);
-sapling.add(rightLeg);
-block(rightLeg, darkWood, 0,-0.2,0, 0.22,0.42,0.25);
+// ARMS
+const leftArm=new THREE.Group();
+leftArm.position.set(-.42,1.43,0);
+visual.add(leftArm);
+block(leftArm,0,-.2,0,.22,.48,.22,wood);
+block(leftArm,0,-.44,.03,.3,.2,.28,leaf2);
 
-// Camera
-camera.position.set(4,4,7);
-camera.lookAt(0,1,0);
+const rightArm=new THREE.Group();
+rightArm.position.set(.42,1.43,0);
+visual.add(rightArm);
+block(rightArm,0,-.2,0,.22,.48,.22,wood);
+block(rightArm,0,-.44,.03,.3,.2,.28,leaf2);
 
-// Controls
-const keys = {};
-window.addEventListener("keydown", e => {
-  keys[e.key.toLowerCase()] = true;
+// LEGS
+const leftLeg=new THREE.Group();
+leftLeg.position.set(-.2,.65,0);
+visual.add(leftLeg);
+block(leftLeg,0,-.2,0,.25,.5,.25,wood);
+block(leftLeg,0,-.43,.13,.34,.16,.45,rootMat);
+
+const rightLeg=new THREE.Group();
+rightLeg.position.set(.2,.65,0);
+visual.add(rightLeg);
+block(rightLeg,0,-.2,0,.25,.5,.25,wood);
+block(rightLeg,0,-.43,.13,.34,.16,.45,rootMat);
+
+// CAMERA SETTINGS
+let cameraYaw=0;
+let cameraPitch=.38;
+let cameraDistance=7;
+let dragging=false;
+let lastMouseX=0;
+let lastMouseY=0;
+
+function resetCamera(){
+ cameraYaw=0;
+ cameraPitch=.38;
+ cameraDistance=7;
+}
+
+renderer.domElement.addEventListener("contextmenu",e=>e.preventDefault());
+
+renderer.domElement.addEventListener("pointerdown",e=>{
+ if(e.button===2){
+  dragging=true;
+  lastMouseX=e.clientX;
+  lastMouseY=e.clientY;
+  renderer.domElement.setPointerCapture(e.pointerId);
+ }
+ if(e.button===0)attack();
 });
-window.addEventListener("keyup", e => {
-  keys[e.key.toLowerCase()] = false;
+
+renderer.domElement.addEventListener("pointermove",e=>{
+ if(!dragging)return;
+ const dx=e.clientX-lastMouseX;
+ const dy=e.clientY-lastMouseY;
+ lastMouseX=e.clientX;
+ lastMouseY=e.clientY;
+ cameraYaw-=dx*.006;
+ cameraPitch=Math.max(.12,Math.min(1.15,cameraPitch+dy*.005));
 });
 
-let walkTime = 0;
+window.addEventListener("pointerup",()=>dragging=false);
+window.addEventListener("pointercancel",()=>dragging=false);
 
-function animate() {
-  requestAnimationFrame(animate);
+renderer.domElement.addEventListener("wheel",e=>{
+ cameraDistance=Math.max(4,Math.min(12,cameraDistance+e.deltaY*.008));
+},{passive:true});
 
-  let dx = 0, dz = 0;
-  if (keys["w"] || keys["arrowup"]) dz -= 1;
-  if (keys["s"] || keys["arrowdown"]) dz += 1;
-  if (keys["a"] || keys["arrowleft"]) dx -= 1;
-  if (keys["d"] || keys["arrowright"]) dx += 1;
+// INPUT
+const keys={};
+window.addEventListener("keydown",e=>{
+ keys[e.code]=true;
+ if(["Space","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.code))
+  e.preventDefault();
+ if(e.code==="Space"&&!e.repeat)jump();
+ if(e.code==="KeyR")resetCamera();
+});
+window.addEventListener("keyup",e=>keys[e.code]=false);
+window.addEventListener("blur",()=>Object.keys(keys).forEach(k=>keys[k]=false));
 
-  const moving = dx !== 0 || dz !== 0;
+// MOVEMENT
+const velocity=new THREE.Vector3();
+const direction=new THREE.Vector3();
+const forward=new THREE.Vector3();
+const right=new THREE.Vector3();
 
-  if (moving) {
-    const length = Math.hypot(dx,dz);
-    dx /= length;
-    dz /= length;
+let grounded=true;
+let verticalVelocity=0;
+let walkTime=0;
+let attackTime=0;
+let attackCooldown=0;
+let jumpSquash=0;
 
-    sapling.position.x += dx * 0.055;
-    sapling.position.z += dz * 0.055;
-    sapling.rotation.y = Math.atan2(dx,dz);
-    walkTime += 0.13;
+function jump(){
+ if(!grounded)return;
+ grounded=false;
+ verticalVelocity=7.3;
+}
 
-    leftLeg.rotation.x = Math.sin(walkTime)*0.55;
-    rightLeg.rotation.x = -Math.sin(walkTime)*0.55;
-    leftArm.rotation.x = -Math.sin(walkTime)*0.4;
-    rightArm.rotation.x = Math.sin(walkTime)*0.4;
-    sapling.position.y = Math.abs(Math.sin(walkTime*2))*0.07;
-  } else {
-    leftLeg.rotation.x *= 0.8;
-    rightLeg.rotation.x *= 0.8;
-    leftArm.rotation.x *= 0.8;
-    rightArm.rotation.x *= 0.8;
-    sapling.position.y *= 0.8;
+function attack(){
+ if(attackCooldown>0)return;
+ attackTime=.32;
+ attackCooldown=.42;
+ document.getElementById("status").textContent="Sapling attack!";
+}
+
+function smoothAngle(current,target,amount){
+ let diff=(target-current+Math.PI*3)%(Math.PI*2)-Math.PI;
+ return current+diff*amount;
+}
+
+// CAMERA FOLLOW
+const cameraTarget=new THREE.Vector3();
+const desiredCamera=new THREE.Vector3();
+
+function updateCamera(dt){
+ const horizontal=Math.cos(cameraPitch)*cameraDistance;
+ desiredCamera.set(
+  player.position.x+Math.sin(cameraYaw)*horizontal,
+  player.position.y+Math.sin(cameraPitch)*cameraDistance+1.1,
+  player.position.z+Math.cos(cameraYaw)*horizontal
+ );
+ camera.position.lerp(desiredCamera,1-Math.exp(-7*dt));
+ cameraTarget.set(player.position.x,player.position.y+1.25,player.position.z);
+ camera.lookAt(cameraTarget);
+}
+
+// ANIMATION LOOP
+const clock=new THREE.Clock();
+let elapsed=0;
+
+function animate(){
+ requestAnimationFrame(animate);
+
+ const dt=Math.min(clock.getDelta(),.05);
+ elapsed+=dt;
+
+ // CAMERA-RELATIVE MOVEMENT
+ const forwardInput=(keys.KeyW||keys.ArrowUp?1:0)-
+                    (keys.KeyS||keys.ArrowDown?1:0);
+ const sideInput=(keys.KeyD||keys.ArrowRight?1:0)-
+                 (keys.KeyA||keys.ArrowLeft?1:0);
+
+ forward.set(-Math.sin(cameraYaw),0,-Math.cos(cameraYaw));
+ right.set(Math.cos(cameraYaw),0,-Math.sin(cameraYaw));
+
+ direction.set(0,0,0);
+ direction.addScaledVector(forward,forwardInput);
+ direction.addScaledVector(right,sideInput);
+
+ if(direction.lengthSq()>0)direction.normalize();
+
+ const moving=direction.lengthSq()>.001;
+ const maxSpeed=4.3;
+ const acceleration= moving?18:13;
+
+ const targetVelocity=direction.clone().multiplyScalar(maxSpeed);
+ velocity.x+= (targetVelocity.x-velocity.x)*Math.min(1,acceleration*dt);
+ velocity.z+= (targetVelocity.z-velocity.z)*Math.min(1,acceleration*dt);
+
+ player.position.x+=velocity.x*dt;
+ player.position.z+=velocity.z*dt;
+
+ if(moving){
+  const targetYaw=Math.atan2(direction.x,direction.z);
+  player.rotation.y=smoothAngle(player.rotation.y,targetYaw,
+                                1-Math.exp(-12*dt));
+ }
+
+ // JUMP PHYSICS
+ if(!grounded){
+  verticalVelocity-=18*dt;
+  player.position.y+=verticalVelocity*dt;
+  if(player.position.y<=0){
+   player.position.y=0;
+   verticalVelocity=0;
+   grounded=true;
+   jumpSquash=.16;
+   document.getElementById("status").textContent="Landed!";
   }
+ }
 
-  // Follow the character
-  const target = new THREE.Vector3(
-    sapling.position.x + 4,
-    4,
-    sapling.position.z + 7
-  );
-  camera.position.lerp(target,0.08);
-  camera.lookAt(
-    sapling.position.x,
-    sapling.position.y + 1,
-    sapling.position.z
-  );
+ // WALKING ANIMATION
+ if(moving&&grounded){
+  walkTime+=dt*11;
+ }else{
+  walkTime+=dt*3;
+ }
 
-  renderer.render(scene,camera);
+ const swing=grounded&&moving?Math.sin(walkTime)*.55:0;
+ leftLeg.rotation.x=swing;
+ rightLeg.rotation.x=-swing;
+ leftArm.rotation.x=-swing*.8;
+ rightArm.rotation.x=swing*.8;
+
+ // ATTACK ANIMATION
+ attackCooldown=Math.max(0,attackCooldown-dt);
+ if(attackTime>0){
+  attackTime-=dt;
+  const progress=1-attackTime/.32;
+  rightArm.rotation.x=-1.8*Math.sin(progress*Math.PI);
+  rightArm.rotation.z=-.35*Math.sin(progress*Math.PI);
+ }
+
+ // LITTLE BOB AND LANDING SQUASH
+ jumpSquash=Math.max(0,jumpSquash-dt);
+ visual.position.y=grounded?
+  Math.sin(walkTime*2)*.025-jumpSquash*.6:
+  0;
+
+ const squash=1-jumpSquash;
+ visual.scale.set(1+.12*(1-squash),squash,1+.12*(1-squash));
+
+ // LEAF WOBBLE
+ visual.rotation.z=Math.sin(elapsed*2.2)*.025;
+
+ updateCamera(dt);
+ renderer.render(scene,camera);
 }
 
-window.addEventListener("resize", () => {
-  camera.aspect = window.innerWidth/window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(
-    Math.max(1,Math.floor(window.innerWidth*0.45)),
-    Math.max(1,Math.floor(window.innerHeight*0.45)),
-    false
-  );
+window.addEventListener("resize",()=>{
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(Math.max(1,Math.floor(innerWidth*.55)),
+                  Math.max(1,Math.floor(innerHeight*.55)),false);
 });
 
+document.getElementById("message").classList.add("hidden");
 animate();
-})();
 </script>
 </body>
 </html>
